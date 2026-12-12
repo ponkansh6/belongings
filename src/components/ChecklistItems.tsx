@@ -174,32 +174,6 @@ export default function ChecklistItems({
                         }
                       }}
                     >
-                      {/* Drag handle */}
-                      <button
-                        type="button"
-                        onPointerDown={(e) => {
-                          e.nativeEvent.stopPropagation();
-                          handlePointerDown(index, e);
-                        }}
-                        className="flex h-11 w-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-stone-300 transition-colors hover:text-stone-500 active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                        aria-label="並び替え"
-                        tabIndex={0}
-                      >
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 14 14"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                        >
-                          <line x1="4" y1="3.5" x2="10" y2="3.5" />
-                          <line x1="4" y1="7" x2="10" y2="7" />
-                          <line x1="4" y1="10.5" x2="10" y2="10.5" />
-                        </svg>
-                      </button>
-
                       {/* Custom checkbox — 行全体がクリック可能 */}
                       <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-2.5 pr-1">
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 border-stone-300 transition-colors has-checked:border-blue-500 has-checked:bg-blue-500">
@@ -233,6 +207,34 @@ export default function ChecklistItems({
                           {item.label}
                         </span>
                       </label>
+
+                      {/* Keep reordering away from the checkbox hit area. */}
+                      <button
+                        type="button"
+                        onPointerDownCapture={(e) => {
+                          e.stopPropagation();
+                          handlePointerDown(index, e);
+                        }}
+                        className="flex h-11 w-10 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-stone-300 transition-colors hover:bg-stone-100 hover:text-stone-500 active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                        aria-label="並び替え"
+                        title="長押しして並び替え"
+                        tabIndex={0}
+                      >
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 14 14"
+                          fill="currentColor"
+                          aria-hidden="true"
+                        >
+                          <circle cx="4.5" cy="3.5" r="0.8" />
+                          <circle cx="9.5" cy="3.5" r="0.8" />
+                          <circle cx="4.5" cy="7" r="0.8" />
+                          <circle cx="9.5" cy="7" r="0.8" />
+                          <circle cx="4.5" cy="10.5" r="0.8" />
+                          <circle cx="9.5" cy="10.5" r="0.8" />
+                        </svg>
+                      </button>
                     </motion.div>
                   </motion.div>
                 );

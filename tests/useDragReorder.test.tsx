@@ -181,6 +181,36 @@ describe("useDragReorder", () => {
     expect(targetNode.style.borderTop).toBe("2px solid #3b82f6");
   });
 
+  it("cancels a pending reorder when the pointer moves more than 10px before activation", () => {
+    const onReorder = vi.fn();
+    const { getByTestId } = render(<TestList count={3} onReorder={onReorder} />);
+    fireEvent(
+      getByTestId("handle-0"),
+      pointerEvent("pointerdown", { clientX: 10, clientY: 10, button: 0 }),
+    );
+    fireEvent(document, pointerEvent("pointermove", { clientX: 21, clientY: 10 }));
+    act(() => vi.advanceTimersByTime(LONG_PRESS_DURATION));
+    fireEvent(document, pointerEvent("pointermove", { clientY: 70 }));
+    fireEvent(document, pointerEvent("pointerup"));
+    expect(onReorder).not.toHaveBeenCalled();
+    expect(getByTestId("dragging").textContent).toBe("false");
+  });
+
+  it("allows small pointer movement while the long-press timer is pending", () => {
+    const onReorder = vi.fn();
+    const { getByTestId } = render(<TestList count={3} onReorder={onReorder} />);
+    fireEvent(
+      getByTestId("handle-0"),
+      pointerEvent("pointerdown", { clientX: 10, clientY: 10, button: 0 }),
+    );
+    fireEvent(document, pointerEvent("pointermove", { clientX: 20, clientY: 10 }));
+    act(() => vi.advanceTimersByTime(LONG_PRESS_DURATION));
+    expect(getByTestId("dragging").textContent).toBe("true");
+    fireEvent(document, pointerEvent("pointermove", { clientY: 70 }));
+    fireEvent(document, pointerEvent("pointerup"));
+    expect(onReorder).toHaveBeenCalledWith(0, 1);
+  });
+
   it("calls onReorder when an item is long-pressed and dragged", () => {
     const onReorder = vi.fn();
     const { getByTestId } = render(<TestList count={3} onReorder={onReorder} />);

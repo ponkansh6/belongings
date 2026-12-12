@@ -94,6 +94,14 @@ test.describe("item operations", () => {
   });
 
   test("toggling an item updates progress", async ({ page }) => {
+    const itemLabels = page.locator("[data-testid='checklist-item'] label span.min-w-0");
+    const orderBeforeToggle = await itemLabels.allTextContents();
+    expect(orderBeforeToggle).toHaveLength(7);
+    const firstLabel = await itemLabels.first().boundingBox();
+    const firstHandle = await page.getByRole("button", { name: "並び替え" }).first().boundingBox();
+    if (!firstLabel || !firstHandle)
+      throw new Error("Checklist label or reorder handle is not visible");
+    expect(firstLabel.x + firstLabel.width).toBeLessThanOrEqual(firstHandle.x);
     // Initial progress
     await expect(page.locator("text=0/7 完了")).toBeVisible();
 
@@ -108,6 +116,7 @@ test.describe("item operations", () => {
 
     // Sidebar header total updates (1 out of 17)
     await expect(page.locator("aside")).toContainText("1/17");
+    await expect.poll(() => itemLabels.allTextContents()).toEqual(orderBeforeToggle);
   });
 
   test("adding item via button", async ({ page }) => {

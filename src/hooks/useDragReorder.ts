@@ -5,6 +5,7 @@ import { useRef, useState, useCallback, useEffect } from "react";
 interface DragState {
   fromIndex: number;
   overIndex: number;
+  startX: number;
   startY: number;
   currentY: number;
   itemHeight: number;
@@ -69,6 +70,7 @@ export function useDragReorder(onReorder: (fromIndex: number, toIndex: number) =
     const state: DragState = {
       fromIndex: index,
       overIndex: index,
+      startX: e.clientX,
       startY: e.clientY,
       currentY: e.clientY,
       itemHeight: rect.height,
@@ -100,7 +102,16 @@ export function useDragReorder(onReorder: (fromIndex: number, toIndex: number) =
 
     const handlePointerMove = (e: PointerEvent) => {
       const state = dragRef.current;
-      if (!state || !state.active) return;
+      if (!state) return;
+
+      if (!state.active) {
+        if (Math.hypot(e.clientX - state.startX, e.clientY - state.startY) > 10) {
+          cleanUp();
+          dragRef.current = null;
+          setDragState(null);
+        }
+        return;
+      }
 
       e.preventDefault();
 
