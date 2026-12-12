@@ -268,7 +268,8 @@ test("deleting a checklist with confirmation", async ({ page }) => {
   await page.locator("text=残り1件を表示").click();
 
   // Delete "ジム" (3rd checklist, now visible)
-  await page.locator("button[aria-label='削除']").nth(2).click();
+  const gymChecklist = page.getByRole("button", { name: /ジム.*左にスワイプ/ });
+  await swipeChecklistLeft(page, gymChecklist);
 
   await expect(page.locator("text=ジム")).not.toBeVisible();
   await expect(page.getByRole("button", { name: "残り1件を表示" })).toHaveCount(0);
@@ -285,7 +286,7 @@ test("deleting the selected checklist returns to the all-checklists view", async
   await selectedChecklist.click();
   await expect(page.getByRole("heading", { name: "お出かけ" })).toBeVisible();
 
-  await selectedChecklist.locator("xpath=..").getByRole("button", { name: "削除" }).click();
+  await swipeChecklistLeft(page, selectedChecklist);
 
   await expect(sidebar.getByText("お出かけ")).not.toBeVisible();
   await expect(sidebar.getByText("出勤")).toBeVisible();
@@ -305,7 +306,7 @@ test("deleting another checklist keeps the selected checklist active", async ({ 
 
   // Locate お出かけ after selecting 出勤, since selection can change row order.
   const otherChecklist = sidebar.getByRole("button").filter({ hasText: "お出かけ" });
-  await otherChecklist.locator("xpath=..").getByRole("button", { name: "削除" }).click();
+  await swipeChecklistLeft(page, otherChecklist);
 
   await expect(sidebar.getByText("お出かけ")).not.toBeVisible();
   await expect(page.getByRole("heading", { name: "出勤" })).toBeVisible();
@@ -323,13 +324,33 @@ test("empty state when all checklists deleted", async ({ page }) => {
   await page.locator("text=残り1件を表示").click();
 
   // Delete all 3 checklists one by one (re-query since DOM changes)
-  await page.locator("button[aria-label='削除']").first().click();
-  await page.locator("button[aria-label='削除']").first().click();
-  await page.locator("button[aria-label='削除']").first().click();
+  for (let index = 0; index < 3; index += 1) {
+    const checklistButtons = page.getByRole("button", { name: /左にスワイプ/ });
+    const countBeforeDelete = await checklistButtons.count();
+    const checklistButton = checklistButtons.first();
+    await swipeChecklistLeft(page, checklistButton);
+    await expect(checklistButtons).toHaveCount(countBeforeDelete - 1);
+  }
 
   await expect(page.locator("text=チェックリストがありません")).toBeVisible();
   await expect(page.locator("text=最初のリストを作成")).toBeVisible();
 });
+
+async function swipeChecklistLeft(
+  page: import("@playwright/test").Page,
+  checklistButton: import("@playwright/test").Locator,
+) {
+  const row = checklistButton.locator("xpath=..");
+  const box = await row.boundingBox();
+  if (!box) throw new Error("Checklist row is not visible");
+
+  const startX = box.x + box.width - 20;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await page.mouse.move(startX - 160, y, { steps: 8 });
+  await page.mouse.up();
+}
 
 // ─────────────────────────────────────────────
 // Sidebar – show more / collapse
