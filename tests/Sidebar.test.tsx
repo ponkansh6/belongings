@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import Sidebar from "@/components/Sidebar";
 import type { Checklist } from "@/lib/types";
 import type { ActiveView } from "@/hooks/useChecklists";
@@ -95,6 +95,7 @@ describe("Sidebar", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -224,13 +225,93 @@ describe("Sidebar", () => {
   });
 
   describe("rename", () => {
+    it("starts editing after a 600ms pointer hold", () => {
+      vi.useFakeTimers();
+      renderSidebar();
+      const button = screen.getByRole("button", { name: /Work.*長押し/ });
+      act(() =>
+        fireEvent.pointerDown(button, {
+          button: 0,
+          clientX: 20,
+          clientY: 20,
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+        }),
+      );
+      act(() => vi.advanceTimersByTime(599));
+      expect(screen.queryByLabelText("リスト名を編集")).not.toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByLabelText("リスト名を編集")).toHaveValue("Work");
+    });
+
+    it("supports F2 and keeps right clicks from starting rename", () => {
+      renderSidebar();
+      const button = screen.getByRole("button", { name: /Work.*F2/ });
+      fireEvent.pointerDown(button, { button: 2, clientX: 20, clientY: 20 });
+      fireEvent.keyDown(button, { key: "F2" });
+      expect(screen.getByLabelText("リスト名を編集")).toHaveValue("Work");
+    });
+
+    it("cancels long press on movement, release, cancellation, or leaving the row", () => {
+      vi.useFakeTimers();
+      renderSidebar();
+      const button = screen.getByRole("button", { name: /Work.*長押し/ });
+      fireEvent.pointerMove(button, { clientX: 31, clientY: 20 });
+      for (const [eventName, payload] of [
+        ["pointerMove", { clientX: 31, clientY: 20 }],
+        ["pointerUp", {}],
+        ["pointerCancel", {}],
+        ["pointerLeave", {}],
+      ] as const) {
+        fireEvent.pointerDown(button, { button: 0, clientX: 20, clientY: 20 });
+        fireEvent[eventName](button, payload);
+        act(() => vi.advanceTimersByTime(600));
+      }
+      expect(screen.queryByLabelText("リスト名を編集")).not.toBeInTheDocument();
+    });
+
+    it("keeps the timer running for pointer movement within the tolerance", () => {
+      vi.useFakeTimers();
+      renderSidebar();
+      const button = screen.getByRole("button", { name: /Work.*長押し/ });
+      fireEvent.pointerDown(button, { button: 0, clientX: 20, clientY: 20 });
+      fireEvent.pointerMove(button, { clientX: 30, clientY: 20 });
+      act(() => vi.advanceTimersByTime(600));
+      expect(screen.getByLabelText("リスト名を編集")).toHaveValue("Work");
+    });
+
+    it("does not start another rename timer while editing and handles context menus", () => {
+      vi.useFakeTimers();
+      renderSidebar();
+      const button = screen.getByRole("button", { name: /Work.*長押し/ });
+      const contextMenu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      button.dispatchEvent(contextMenu);
+      expect(contextMenu.defaultPrevented).toBe(true);
+      fireEvent.keyDown(button, { key: "F2" });
+      const input = screen.getByLabelText("リスト名を編集");
+      fireEvent.pointerDown(input, { button: 0, clientX: 20, clientY: 20 });
+      const editingContextMenu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      input.dispatchEvent(editingContextMenu);
+      expect(editingContextMenu.defaultPrevented).toBe(false);
+      expect(screen.getByLabelText("リスト名を編集")).toBeInTheDocument();
+    });
+
+    it("clears a pending long press when the sidebar unmounts", () => {
+      vi.useFakeTimers();
+      const { unmount } = renderSidebar();
+      const button = screen.getByRole("button", { name: /Work.*長押し/ });
+      fireEvent.pointerDown(button, { button: 0, clientX: 20, clientY: 20 });
+      unmount();
+      vi.advanceTimersByTime(600);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it("allows renaming a list", () => {
       const onRename = vi.fn();
       renderSidebar({ onRename });
 
-      // Click the rename button (pencil icon) for "Work"
-      const renameBtns = screen.getAllByLabelText("名前を変更");
-      fireEvent.click(renameBtns[0]);
+      fireEvent.keyDown(screen.getByRole("button", { name: /Work.*F2/ }), { key: "F2" });
 
       const input = screen.getByLabelText("リスト名を編集");
       fireEvent.change(input, { target: { value: "Office" } });
@@ -243,7 +324,7 @@ describe("Sidebar", () => {
       const onRename = vi.fn();
       renderSidebar({ onRename });
 
-      fireEvent.click(screen.getAllByLabelText("名前を変更")[0]);
+      fireEvent.keyDown(screen.getByRole("button", { name: /Work.*F2/ }), { key: "F2" });
       const input = screen.getByLabelText("リスト名を編集");
       fireEvent.change(input, { target: { value: "Office" } });
       fireEvent.blur(input);
@@ -255,8 +336,7 @@ describe("Sidebar", () => {
       const onRename = vi.fn();
       renderSidebar({ onRename });
 
-      const renameBtns = screen.getAllByLabelText("名前を変更");
-      fireEvent.click(renameBtns[0]);
+      fireEvent.keyDown(screen.getByRole("button", { name: /Work.*F2/ }), { key: "F2" });
 
       const input = screen.getByLabelText("リスト名を編集");
       fireEvent.keyDown(input, { key: "Escape" });
@@ -268,7 +348,7 @@ describe("Sidebar", () => {
       const onRename = vi.fn();
       renderSidebar({ onRename });
 
-      fireEvent.click(screen.getAllByLabelText("名前を変更")[0]);
+      fireEvent.keyDown(screen.getByRole("button", { name: /Work.*F2/ }), { key: "F2" });
       const input = screen.getByLabelText("リスト名を編集");
       fireEvent.change(input, { target: { value: "  Office  " } });
       fireEvent.keyDown(input, { key: "Enter" });
@@ -280,7 +360,7 @@ describe("Sidebar", () => {
       const onRename = vi.fn();
       renderSidebar({ onRename });
 
-      fireEvent.click(screen.getAllByLabelText("名前を変更")[0]);
+      fireEvent.keyDown(screen.getByRole("button", { name: /Work.*F2/ }), { key: "F2" });
       const input = screen.getByLabelText("リスト名を編集");
       fireEvent.change(input, { target: { value: "   " } });
       fireEvent.keyDown(input, { key: "Enter" });

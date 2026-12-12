@@ -245,10 +245,18 @@ test("renaming a checklist", async ({ page }) => {
   await page.goto("/");
   await waitForApp(page);
 
-  // Rename buttons are hover-visible; using force to bypass visibility check
-  await page.locator("button[aria-label='名前を変更']").first().click({ force: true });
-
+  const checklist = page.getByRole("button", { name: /出勤.*長押し/ });
+  const checklistBox = await checklist.boundingBox();
+  if (!checklistBox) throw new Error("Checklist is not visible");
+  await page.mouse.move(
+    checklistBox.x + checklistBox.width / 2,
+    checklistBox.y + checklistBox.height / 2,
+  );
+  await page.mouse.down();
   const editInput = page.locator("input[aria-label='リスト名を編集']");
+  await expect(editInput).toBeVisible();
+  await page.mouse.up();
+
   await editInput.fill("通勤");
   await editInput.press("Enter");
 

@@ -154,13 +154,23 @@ export default function Sidebar({
 
   const handleShowNewInput = useCallback(() => setShowNewInput(true), []);
   const suppressChecklistClick = useRef(false);
+  const renameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const renamePointerStart = useRef<{ x: number; y: number } | null>(null);
+
+  const clearRenameTimer = useCallback(() => {
+    if (renameTimer.current) clearTimeout(renameTimer.current);
+    renameTimer.current = null;
+    renamePointerStart.current = null;
+  }, []);
+
+  useEffect(() => () => clearRenameTimer(), [clearRenameTimer]);
 
   const renderChecklist = (cl: Checklist) => {
     const isActive = activeView.type === "list" && activeView.checklistId === cl.id;
     const isEditing = editingId === cl.id;
     const checkedCount = cl.items.filter((i) => i.checked).length;
     return (
-      <div key={cl.id} className="group relative overflow-hidden rounded-xl">
+      <div key={cl.id} className="relative overflow-hidden rounded-xl">
         <div
           className="absolute inset-0 flex items-center justify-end rounded-xl bg-red-500 pr-4"
           aria-hidden="true"
@@ -174,6 +184,7 @@ export default function Sidebar({
           dragElastic={{ left: 0.05, right: 0 }}
           dragSnapToOrigin
           onDragStart={() => {
+            clearRenameTimer();
             suppressChecklistClick.current = true;
           }}
           onDragEnd={(_event, info) => {
@@ -181,6 +192,29 @@ export default function Sidebar({
           }}
           onPointerDownCapture={() => {
             suppressChecklistClick.current = false;
+          }}
+          onPointerDown={(event) => {
+            if (isEditing || event.button !== 0) return;
+            clearRenameTimer();
+            renamePointerStart.current = { x: event.clientX, y: event.clientY };
+            renameTimer.current = setTimeout(() => {
+              suppressChecklistClick.current = true;
+              setEditingId(cl.id);
+              setEditingName(cl.name);
+              renameTimer.current = null;
+            }, 600);
+          }}
+          onPointerMove={(event) => {
+            const start = renamePointerStart.current;
+            if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) {
+              clearRenameTimer();
+            }
+          }}
+          onPointerUp={clearRenameTimer}
+          onPointerCancel={clearRenameTimer}
+          onPointerLeave={clearRenameTimer}
+          onContextMenu={(event) => {
+            if (!isEditing) event.preventDefault();
           }}
           onClickCapture={(event) => {
             if (event.detail > 0 && suppressChecklistClick.current) {
@@ -212,13 +246,18 @@ export default function Sidebar({
               type="button"
               onClick={() => onSelect(cl.id)}
               onKeyDown={(event) => {
+                if (event.key === "F2") {
+                  event.preventDefault();
+                  setEditingId(cl.id);
+                  setEditingName(cl.name);
+                }
                 if (event.key === "Delete" || event.key === "Backspace") {
                   event.preventDefault();
                   handleDelete(cl.name, cl.id);
                 }
               }}
-              aria-keyshortcuts="Delete Backspace"
-              aria-label={`${cl.name}。削除するには左にスワイプ、またはDeleteキー`}
+              aria-keyshortcuts="F2 Delete Backspace"
+              aria-label={`${cl.name}。編集するには長押しまたはF2。削除するには左にスワイプ、またはDeleteキー`}
               className="flex h-10 min-w-0 flex-1 items-center gap-2 truncate px-1.5 text-left text-sm font-medium text-stone-700 transition-colors hover:text-stone-900"
             >
               <span className="truncate">{cl.name}</span>
@@ -228,33 +267,6 @@ export default function Sidebar({
                 </span>
               )}
             </button>
-          )}
-
-          {!isEditing && (
-            <div className="flex shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingId(cl.id);
-                  setEditingName(cl.name);
-                }}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-stone-400 transition-colors hover:bg-stone-200 hover:text-stone-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                aria-label="名前を変更"
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 13 13"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M9.5 1.5L11.5 3.5L4.5 10.5L1.5 11.5L2.5 8.5L9.5 1.5Z" />
-                </svg>
-              </button>
-            </div>
           )}
         </motion.div>
       </div>
