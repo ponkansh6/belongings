@@ -1,21 +1,21 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { Checklist } from "@/lib/types";
 import { loadChecklists, saveChecklists, createChecklist, createItem } from "@/lib/storage";
 
 export type ActiveView = { type: "list"; checklistId: string } | { type: "all" };
 
-export function useChecklists() {
-  const [checklists, setChecklists] = useState<Checklist[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [activeView, setActiveView] = useState<ActiveView>({ type: "all" });
+const subscribeToHydration = () => () => {};
+const getHydratedSnapshot = () => true;
+const getServerSnapshot = () => false;
 
-  // Load from localStorage on mount
-  useEffect(() => {
-    setChecklists(loadChecklists());
-    setLoaded(true);
-  }, []);
+export function useChecklists() {
+  const [checklists, setChecklists] = useState<Checklist[]>(() =>
+    typeof window === "undefined" ? [] : loadChecklists(),
+  );
+  const loaded = useSyncExternalStore(subscribeToHydration, getHydratedSnapshot, getServerSnapshot);
+  const [activeView, setActiveView] = useState<ActiveView>({ type: "all" });
 
   // Persist to localStorage on change (debounced)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

@@ -3,6 +3,8 @@ import { renderHook, act } from "@testing-library/react";
 import { useChecklists } from "@/hooks/useChecklists";
 import { saveChecklists } from "@/lib/storage";
 import type { Checklist } from "@/lib/types";
+import { renderToString } from "react-dom/server";
+import { hydrateRoot } from "react-dom/client";
 
 beforeEach(() => {
   localStorage.clear();
@@ -23,7 +25,36 @@ function setupHook() {
   return renderHook(() => useChecklists());
 }
 
+function ServerHookSnapshot() {
+  const { loaded, checklists } = useChecklists();
+  return (
+    <output data-loaded={String(loaded)} data-count={String(loaded ? checklists.length : 0)} />
+  );
+}
+
 describe("useChecklists — initial load", () => {
+  it("starts empty and not loaded during server rendering", () => {
+    vi.stubGlobal("window", undefined);
+    const markup = renderToString(<ServerHookSnapshot />);
+    vi.unstubAllGlobals();
+    expect(markup).toContain('data-loaded="false"');
+    expect(markup).toContain('data-count="0"');
+  });
+
+  it("marks data loaded after hydration", async () => {
+    vi.stubGlobal("window", undefined);
+    const markup = renderToString(<ServerHookSnapshot />);
+    vi.unstubAllGlobals();
+    const container = document.createElement("div");
+    container.innerHTML = markup;
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(container, <ServerHookSnapshot />);
+    });
+    expect(container.querySelector("output")?.dataset.loaded).toBe("true");
+    await act(async () => root.unmount());
+  });
+
   it("loads seed data when localStorage is empty", () => {
     const { result } = setupHook();
     // The effect runs asynchronously; wait for loaded

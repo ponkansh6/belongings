@@ -7,7 +7,7 @@ const run = (args) => {
   if (result.status !== 0) throw new Error(`pnpm exec ${args[0]} failed`);
 };
 
-export default {
+const config = {
   "**/*": {
     title: "format, secretlint, and test staged files",
     task: (stagedFiles) => {
@@ -23,3 +23,5 @@ export default {
     },
   },
 };
+
+export default config;

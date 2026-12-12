@@ -27,8 +27,11 @@ export function useDragReorder(onReorder: (fromIndex: number, toIndex: number) =
   const dragRef = useRef<DragState | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const onReorderRef = useRef(onReorder);
-  onReorderRef.current = onReorder;
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    onReorderRef.current = onReorder;
+  }, [onReorder]);
 
   const getIndexFromY = useCallback((clientY: number): number => {
     const container = containerRef.current;

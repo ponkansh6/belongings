@@ -1,8 +1,51 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import Sidebar from "@/components/Sidebar";
 import type { Checklist } from "@/lib/types";
 import type { ActiveView } from "@/hooks/useChecklists";
+
+const motionDragHandlers = vi.hoisted(() => ({
+  onDragEnd: [] as Array<(event: unknown, info: { offset: { x: number } }) => void>,
+  onDragStart: [] as Array<() => void>,
+  onPointerDownCapture: [] as Array<() => void>,
+  onClickCapture: [] as Array<
+    (event: { detail: number; preventDefault: () => void; stopPropagation: () => void }) => void
+  >,
+}));
+
+vi.mock("framer-motion", async () => {
+  const React = await import("react");
+  return {
+    motion: {
+      div: ({
+        children,
+        onDragEnd,
+        onDragStart,
+        onPointerDownCapture,
+        onClickCapture,
+        drag: _drag,
+        dragDirectionLock: _lock,
+        dragConstraints: _constraints,
+        dragElastic: _elastic,
+        dragSnapToOrigin: _snap,
+        ...props
+      }: Record<string, unknown>) => {
+        if (typeof onDragEnd === "function") {
+          motionDragHandlers.onDragEnd.push(
+            onDragEnd as (event: unknown, info: { offset: { x: number } }) => void,
+          );
+        }
+        if (typeof onDragStart === "function")
+          motionDragHandlers.onDragStart.push(onDragStart as () => void);
+        if (typeof onPointerDownCapture === "function")
+          motionDragHandlers.onPointerDownCapture.push(onPointerDownCapture as () => void);
+        if (typeof onClickCapture === "function")
+          motionDragHandlers.onClickCapture.push(onClickCapture as never);
+        return React.createElement("div", props, children as React.ReactNode);
+      },
+    },
+  };
+});
 
 const mockLists: Checklist[] = [
   {
@@ -45,6 +88,14 @@ describe("Sidebar", () => {
   beforeEach(() => {
     // Restore confirm if mocked
     vi.restoreAllMocks();
+    motionDragHandlers.onDragEnd = [];
+    motionDragHandlers.onDragStart = [];
+    motionDragHandlers.onPointerDownCapture = [];
+    motionDragHandlers.onClickCapture = [];
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   describe("empty state", () => {
@@ -240,13 +291,73 @@ describe("Sidebar", () => {
   });
 
   describe("delete", () => {
-    it("calls onDelete after confirm", () => {
+    it("suppresses a click after a drag, then allows the next pointer click", () => {
+      const onSelect = vi.fn();
+      renderSidebar({ onSelect });
+      const clickEvent = { detail: 1, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+
+      motionDragHandlers.onDragStart[0]();
+      motionDragHandlers.onClickCapture[0](clickEvent);
+      expect(clickEvent.preventDefault).toHaveBeenCalled();
+      expect(onSelect).not.toHaveBeenCalled();
+
+      motionDragHandlers.onPointerDownCapture[0]();
+      const nextClick = { detail: 1, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      motionDragHandlers.onClickCapture[0](nextClick);
+      expect(nextClick.preventDefault).not.toHaveBeenCalled();
+      expect(onSelect).not.toHaveBeenCalled();
+      const keyboardClick = { detail: 0, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      motionDragHandlers.onClickCapture[0](keyboardClick);
+      expect(keyboardClick.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it("allows keyboard generated clicks and ignores unrelated keys", () => {
+      const onSelect = vi.fn();
+      const confirm = vi.fn(() => true);
+      vi.stubGlobal("confirm", confirm);
+      renderSidebar({ onSelect });
+      const button = screen.getByRole("button", { name: /Work.*左にスワイプ/ });
+      fireEvent.keyDown(button, { key: "Enter" });
+      fireEvent.keyDown(button, { key: "x" });
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(confirm).not.toHaveBeenCalled();
+    });
+    it("deletes after a long left swipe", () => {
       const onDelete = vi.fn();
-      window.confirm = vi.fn(() => true);
+      vi.stubGlobal(
+        "confirm",
+        vi.fn(() => true),
+      );
       renderSidebar({ onDelete });
 
-      const deleteBtns = screen.getAllByLabelText("削除");
-      fireEvent.click(deleteBtns[0]);
+      motionDragHandlers.onDragEnd[0]({}, { offset: { x: -121 } });
+
+      expect(window.confirm).toHaveBeenCalledWith("「Work」を削除しますか？");
+      expect(onDelete).toHaveBeenCalledWith("cl-1");
+    });
+
+    it("keeps the checklist after a short swipe", () => {
+      const onDelete = vi.fn();
+      const confirm = vi.fn(() => false);
+      vi.stubGlobal("confirm", confirm);
+      renderSidebar({ onDelete });
+
+      motionDragHandlers.onDragEnd[0]({}, { offset: { x: -120 } });
+
+      expect(confirm).not.toHaveBeenCalled();
+      expect(onDelete).not.toHaveBeenCalled();
+    });
+
+    it("calls onDelete after confirm", () => {
+      const onDelete = vi.fn();
+      vi.stubGlobal(
+        "confirm",
+        vi.fn(() => true),
+      );
+      renderSidebar({ onDelete });
+
+      const checklistButton = screen.getByRole("button", { name: /Work.*左にスワイプ/ });
+      fireEvent.keyDown(checklistButton, { key: "Delete" });
 
       expect(window.confirm).toHaveBeenCalledWith("「Work」を削除しますか？");
       expect(onDelete).toHaveBeenCalledWith("cl-1");
@@ -254,11 +365,14 @@ describe("Sidebar", () => {
 
     it("does not call onDelete when confirm is cancelled", () => {
       const onDelete = vi.fn();
-      window.confirm = vi.fn(() => false);
+      vi.stubGlobal(
+        "confirm",
+        vi.fn(() => false),
+      );
       renderSidebar({ onDelete });
 
-      const deleteBtns = screen.getAllByLabelText("削除");
-      fireEvent.click(deleteBtns[0]);
+      const checklistButton = screen.getByRole("button", { name: /Work.*左にスワイプ/ });
+      fireEvent.keyDown(checklistButton, { key: "Backspace" });
 
       expect(onDelete).not.toHaveBeenCalled();
     });

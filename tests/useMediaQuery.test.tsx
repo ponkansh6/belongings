@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { renderToString } from "react-dom/server";
 
 function QueryResult({ query }: { query: string }) {
   const matches = useMediaQuery(query);
@@ -30,6 +31,7 @@ function mockMediaQueryList(initialMatches: boolean) {
   return {
     mediaQueryList,
     emit(matches: boolean) {
+      Object.defineProperty(mediaQueryList, "matches", { configurable: true, value: matches });
       act(() => {
         for (const listener of listeners) {
           listener({ matches } as MediaQueryListEvent);
@@ -45,6 +47,13 @@ afterEach(() => {
 });
 
 describe("useMediaQuery", () => {
+  it("uses the false server snapshot during rendering", () => {
+    mockMediaQueryList(true);
+    expect(renderToString(<QueryResult query="(prefers-reduced-motion: reduce)" />)).toContain(
+      "false",
+    );
+  });
+
   it.each([true, false])("uses the initial matchMedia value (%s)", (matches) => {
     const { mediaQueryList } = mockMediaQueryList(matches);
 
