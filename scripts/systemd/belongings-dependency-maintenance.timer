@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly Belongings dependency audit and maintenance
+
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00
+Persistent=true
+RandomizedDelaySec=30m
+Unit=belongings-dependency-maintenance.service
+
+[Install]
+WantedBy=timers.target

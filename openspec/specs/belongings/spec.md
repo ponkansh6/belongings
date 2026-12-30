@@ -72,3 +72,17 @@ authors: [shunki]
 - Keep reachable interaction outcomes in scope, including reduced-motion behavior, keyboard list creation/cancellation, failed persistence notification, and drag completion at its original insertion position.
 - Reassess exclusions when keyboard shortcuts, selection ordering, drag event ownership, list mounting, pointer movement side effects, or timer cleanup changes. Remove an exclusion and add behavior coverage if the path gains a supported user-visible outcome. Do not broaden exclusions to raise a percentage or avoid testing a meaningful interaction.
 - Keep global and per-directory floors as raw Vitest thresholds in `vitest.config.ts` and validate the generated report against the configured source inventory through the coverage gate. E2E coverage validates behavior contracts separately and does not count toward the Vitest denominator or floors.
+
+### Requirement: Synchronize the checkout after a dependency push
+
+After a successful push from the temporary clone, maintenance SHALL fetch origin and fast-forward the original `master` checkout only to the pushed commit. A skipped sync or failed install SHALL be logged separately from the successful push.
+
+#### Scenario: Preserve local work
+
+- **WHEN** the checkout is on another branch, has diverged, has an ongoing Git operation, or has local changes overlapping incoming paths
+- **THEN** skip synchronization and log the reason
+
+#### Scenario: Apply a compatible update
+
+- **WHEN** the checkout can fast-forward and any staged or unstaged work is unrelated
+- **THEN** preserve that work and fast-forward without autostash. If the lockfile changes, run `pnpm install --frozen-lockfile` unless a package manifest has local edits.
